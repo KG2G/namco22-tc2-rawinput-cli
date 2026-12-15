@@ -1,0 +1,19 @@
+# Never commit game material: ROMs, ZIPs, unpacked chips, built game programs, generated code
+*.zip
+*.7z
+*.rar
+*.chd
+*.bin
+*.exe
+*.AppImage
+roms/
+extracted/
+gen/
+build/
+build-win/
+windows-release/
+# test output
+*.ppm
+*.log
+*.fifo
+tests/input-binding/harness

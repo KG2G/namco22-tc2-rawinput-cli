@@ -1,0 +1,632 @@
+diff --git a/docs/CLI.md b/docs/CLI.md
+index 21378e9..ef3c6a9 100644
+--- a/docs/CLI.md
++++ b/docs/CLI.md
+@@ -26,6 +26,47 @@ Example:
+ 
+ Your `.cfg` file lists the setting names. It's in `~/.local/share/namco-2x-systems/<game>/` on Linux, and beside the game on Windows.
+ 
++## Time Crisis II: aiming device
++
++By default the game aims with the system pointer, which every mouse and light gun moves at once. These options read **one** device
++directly instead (Linux evdev, Windows Raw Input), for this run only -- the choice in Esc > Controls > Gun device is not changed.
++
++| Option | What it does |
++|---|---|
++| `--list-gun-devices` | Print the devices the game can read (a number, a name and an id), then quit. |
++| `--gun-device SPEC` | Aim with this device: its number from the list, part of its name (`Sinden`), its id, a path (`/dev/input/event7`, Linux), or `none` for the system pointer. A device that is not plugged in yet is taken when it appears. |
++| `--gun-map MAP` | What the device's full range covers: `desktop` (the default), `monitor` (the window's monitor) or `window`. |
++
++```
++./TimeCrisis2-x86_64.AppImage --list-gun-devices
++./TimeCrisis2-x86_64.AppImage --gun-device Sinden --gun-map monitor
++```
++
++On Linux, reading `/dev/input` needs the `input` group: `sudo usermod -aG input $USER`, then log out and in.
++
++## Time Crisis II: controls for one run
++
++`--bind ACTION=INPUTS` sets what presses an action, for this run only (Esc > Controls and your settings file are not changed).
++INPUTS is a comma-separated list of your gun's or mouse's buttons -- `left`, `right`, `middle`, `side1`, `side2` -- and keys
++(`F`, `G`, `Space`, `Z`, `F1`, ...). With `--gun-device`, the buttons are that gun's own. Repeat `--bind` for more actions.
++
++| ACTION | What it is |
++|---|---|
++| `trigger` | Fire. |
++| `pedal` | The foot pedal: hold to come out of cover. |
++| `reload` | **Reload = take cover while held** (the pedal is let go). Time Crisis II reloads only in cover. |
++| `coin` | Insert a coin. |
++
++Each input you give is taken away from the action that had it, so `--bind reload=right` makes the right button reload instead
++of working the pedal. On Windows, keys given with `--bind` work even when the other player's window is in front.
++
++Two players on one PC, each with their own gun, right button or a key to reload:
++
++```
++TimeCrisis2.exe --host --gun-device PID_0F01 --bind reload=right,f
++TimeCrisis2.exe --instance 2 --join --gun-device PID_0F02 --bind reload=right,g
++```
++
+ ## Time Crisis II and Crisis Zone: link play
+ 
+ | Option | What it does |
+@@ -39,15 +80,24 @@ Your `.cfg` file lists the setting names. It's in `~/.local/share/namco-2x-syste
+ 
+ `--host` and `--join` only connect the two copies. **The game starts after both players press Ready and one presses Start** in Esc > Online.
+ 
++| `--join-wait SECONDS` | On the **right (player 2)** copy: bring back the old wait -- player 2 can coin in only once the left player's game has run this long. Default `0` (off). |
++
++**Joining.** Either player can start first, and the other can coin in and join at any time. The one exception: while
++your partner is on the **SELECT GAME MODE** screen, your coins wait a moment (they are counted, and paid in as soon as
++your partner has chosen). If both of you were credited on that screen together, the game often leaves player 2 out of
++the linked game (player 2's kills stop counting). Coins put in within about a tenth of a second of each other can still
++end up like that; if it happens, start a new game. `--join-wait 25` on player 2's copy brings back the old 25-second
++wait.
++
+ ### Two players on one PC
+ 
+-The easiest way is **Esc > Online > Second player on this computer**. It starts the second copy for you, and the game begins when both are in. Give each player their own gun in Controls > Gun device.
++The easiest way is **Esc > Online > Second player on this computer**. It starts the second copy for you, and the game begins when both are in. Give each player their own gun in Controls > Gun device, or with `--gun-device` (above).
+ 
+ To start both copies yourself, use two terminals:
+ 
+ ```
+-./TimeCrisis2-x86_64.AppImage --host --pos 0,0
+-./TimeCrisis2-x86_64.AppImage --instance 2 --join --pos 960,0
++./TimeCrisis2-x86_64.AppImage --host --pos 0,0 --gun-device 1
++./TimeCrisis2-x86_64.AppImage --instance 2 --join --pos 960,0 --gun-device 2
+ ```
+ 
+ To skip Ready and Start, set `TC2_NET_AUTOSTART=2` for both copies:
+diff --git a/tc2/launch.sh b/tc2/launch.sh
+index 4eca644..37eb9be 100755
+--- a/tc2/launch.sh
++++ b/tc2/launch.sh
+@@ -6,7 +6,8 @@
+ #   ./launch.sh --headless N     no window: N frames, screenshots every 300 frames into work/run/shots, the sound into work/run/tc2.wav
+ #   ./launch.sh --2p             TWO PLAYERS ON THIS COMPUTER: this copy hosts a LAN game and starts a second copy that joins it (the
+ #                                arcade's LINK PLAY); two monitors = one each, one monitor = side by side. Each copy reads its own
+-#                                light gun: Controls > Gun device (TC2_GUN_DEVICE=<n or name> picks this copy's for the run)
++#                                light gun: Controls > Gun device (--gun-device <n or name> picks this copy's for the run;
++#                                --list-gun-devices shows the choices)
+ # Needs the ROM files unpacked in extracted/ (MAME's timecrs2 set). Keys: 5 coin, Space / left mouse trigger, Z / right mouse pedal,
+ # F2 test, 9 service; the mouse (or a pad's stick) aims, off-screen = reload.
+ cd "$(dirname "$(readlink -f "$0")")" || exit 1
+diff --git a/tc2/packaging/linux/HOW-TO-PLAY.txt b/tc2/packaging/linux/HOW-TO-PLAY.txt
+index f767b91..8978a70 100644
+--- a/tc2/packaging/linux/HOW-TO-PLAY.txt
++++ b/tc2/packaging/linux/HOW-TO-PLAY.txt
+@@ -27,6 +27,16 @@ PLAYING
+                       Controls (rebind keys, mouse and pad buttons), gun options
+ 
+ LIGHT GUNS: any gun that works as an absolute mouse (Sinden, GUN4IR, OpenFIRE, Blamcon, AimTrak) aims with the pointer.
++AIMING DEVICE: to read ONE gun or mouse directly (Linux evdev, Windows Raw Input) instead of the system pointer, pick it in
++Controls > Gun device, or on the command line for one run:
++    --list-gun-devices        print the devices it can read (with a number, a name and an id) and quit
++    --gun-device SPEC         aim with that one: its number, part of its name ("Sinden"), its id, a path (/dev/input/event7),
++                              or "none" for the system pointer; the choice in Controls is not changed
++    --gun-map MAP             what the gun's full range covers: desktop (default), monitor (the window's), window
++    --bind ACTION=INPUTS      for one run: what presses trigger / pedal / reload / coin -- gun buttons (left, right, middle,
++                              side1, side2) and keys, e.g. --bind reload=right,f (Reload = take cover while held)
++  e.g.  ./TimeCrisis2-x86_64.AppImage --gun-device Sinden --gun-map monitor
++  Linux: reading /dev/input needs the 'input' group: sudo usermod -aG input $USER, then log out and in.
+ RECOIL: the game's gun solenoid is sent out like MAME's network output (tcp 127.0.0.1:8000, "gun_recoil"), so MAMEHooker or
+ Hook Of The Reaper can drive a recoil gun; a pad rumbles instead. MAME does not send this signal itself, so Hook of the
+ Reaper needs the game file in the hotr folder: copy hotr/timecrs2.txt into its defaultLG folder (hotr/README.txt says more).
+diff --git a/tc2/packaging/windows/HOW TO PLAY.txt b/tc2/packaging/windows/HOW TO PLAY.txt
+index 7b40c3b..2f6798a 100644
+--- a/tc2/packaging/windows/HOW TO PLAY.txt	
++++ b/tc2/packaging/windows/HOW TO PLAY.txt	
+@@ -27,6 +27,15 @@ PLAYING
+                       Controls (rebind keys, mouse and pad buttons), gun options
+ 
+ LIGHT GUNS: any gun that works as an absolute mouse (Sinden, GUN4IR, OpenFIRE, Blamcon, AimTrak) aims with the pointer.
++AIMING DEVICE: to read ONE gun or mouse directly (Windows Raw Input) instead of the system pointer, pick it in
++Controls > Gun device, or on the command line (a Command Prompt in the game's folder) for one run:
++    TimeCrisis2.exe --list-gun-devices        the devices it can read (a number, a name and an id)
++    TimeCrisis2.exe --gun-device SPEC         aim with that one: its number, part of its name ("Sinden"), its id,
++                                              or "none" for the system pointer; the choice in Controls is not changed
++    TimeCrisis2.exe --gun-map MAP             what the gun's full range covers: desktop (default), monitor, window
++    TimeCrisis2.exe --bind ACTION=INPUTS      for one run: what presses trigger / pedal / reload / coin -- gun buttons
++                                              (left, right, middle, side1, side2) and keys, e.g. --bind reload=right,f
++                                              (Reload = take cover while held; bound keys work in either player's window)
+ RECOIL: the game's gun solenoid is sent out like MAME's network output (tcp 127.0.0.1:8000, "gun_recoil"), so MAMEHooker or
+ Hook Of The Reaper can drive a recoil gun; a pad rumbles instead. MAME does not send this signal itself, so Hook of the
+ Reaper needs the game file in the hotr folder: copy hotr/timecrs2.txt into its defaultLG folder (hotr/README.txt says more).
+diff --git a/tc2/src/eng/eng_rawptr.c b/tc2/src/eng/eng_rawptr.c
+index 10b320e..df2fc04 100644
+--- a/tc2/src/eng/eng_rawptr.c
++++ b/tc2/src/eng/eng_rawptr.c
+@@ -130,6 +130,16 @@ void eng_rawptr_scan(void)
+ void eng_rawptr_attach(SDL_Window *win) { (void)win; }
+ void eng_rawptr_poll(void)
+ {
++    /* the chosen device is not here (not plugged in yet, or unplugged since): look for it again every 3 s, so a gun named on the
++     * command line or in the cfg is taken as soon as it appears, without opening Controls */
++    if (sel_id[0] && (sel < 0 || dev[sel].fd < 0)) {
++        static uint32_t last; const uint32_t now = SDL_GetTicks();
++        if (!last || now - last >= 3000) {
++            last = now; dlog();
++            if (dbg) fprintf(stderr, "[GUN] \"%s\" not open: rescanning\n", sel_id);
++            eng_rawptr_scan();
++        }
++    }
+     for (int i = 0; i < ndev; i++) {
+         rp_dev *d = &dev[i]; if (d->fd < 0) continue;
+         struct input_event ie[32];
+@@ -168,6 +178,30 @@ static int select_path(const char *spec) { const int i = add_evdev(spec, 1); ret
+ #include <windows.h>
+ #include <SDL2/SDL_syswm.h>
+ static HWND hwnd;
++/* the device's own name (HID product string, e.g. "Sinden Lightgun", "GUN4IR"), from hid.dll loaded at run time; "" if it has none */
++typedef BOOLEAN (WINAPI *hid_str_fn)(HANDLE, PVOID, ULONG);
++static void hid_name(const char *path, char *out, size_t n)
++{
++    static int tried; static hid_str_fn prod, manu;
++    if (!tried) {
++        tried = 1; HMODULE hid = LoadLibraryA("hid.dll");
++        if (hid) { prod = (hid_str_fn)(void (*)(void))GetProcAddress(hid, "HidD_GetProductString");
++                   manu = (hid_str_fn)(void (*)(void))GetProcAddress(hid, "HidD_GetManufacturerString"); }
++    }
++    out[0] = 0;
++    if (!prod || !path[0]) return;
++    HANDLE h = CreateFileA(path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);   /* no access: enough to ask */
++    if (h == INVALID_HANDLE_VALUE) return;
++    WCHAR wp[128] = { 0 }, wm[128] = { 0 };
++    const int okp = prod(h, wp, sizeof wp - sizeof wp[0]) && wp[0];
++    const int okm = manu && manu(h, wm, sizeof wm - sizeof wm[0]) && wm[0];
++    CloseHandle(h);
++    if (!okp) return;
++    char p[64] = "", m[64] = "";
++    WideCharToMultiByte(CP_UTF8, 0, wp, -1, p, sizeof p, NULL, NULL); p[sizeof p - 1] = 0;
++    if (okm) { WideCharToMultiByte(CP_UTF8, 0, wm, -1, m, sizeof m, NULL, NULL); m[sizeof m - 1] = 0; }
++    if (m[0] && !ci_contains(p, m)) snprintf(out, n, "%s %s", m, p); else snprintf(out, n, "%s", p);
++}
+ static int find_handle(HANDLE h) { for (int i = 0; i < ndev; i++) if (dev[i].handle == (void *)h) return i; return -1; }
+ static int add_raw(HANDLE h)
+ {
+@@ -175,15 +209,20 @@ static int add_raw(HANDLE h)
+     if (ndev >= NDEV) return -1;
+     rp_dev *d = &dev[ndev]; memset(d, 0, sizeof *d);
+     d->handle = (void *)h; d->fd = -1; d->info.open = 1; d->info.abs = 0; d->x = d->y = 0.5f;
+-    char path[256] = ""; UINT n = sizeof path;
++    char path[512] = ""; UINT n = sizeof path;
+     if (GetRawInputDeviceInfoA(h, RIDI_DEVICENAME, path, &n) == (UINT)-1) path[0] = 0;
+     snprintf(d->info.id, sizeof d->info.id, "%s", path[0] ? path : "?");
+-    /* the name: the HID path's VID / PID, the only name Windows gives without SetupAPI */
++    /* the name: the device's HID product string if it gives one, else the HID path's VID / PID */
++    hid_name(path, d->info.name, sizeof d->info.name);
+     const char *v = strstr(path, "VID_"), *p = strstr(path, "PID_");
+-    if (v && p) snprintf(d->info.name, sizeof d->info.name, "Mouse %.8s %.8s", v, p);
++    if (d->info.name[0]) { /* named by the device */ }
++    else if (v && p) snprintf(d->info.name, sizeof d->info.name, "Mouse %.8s %.8s", v, p);
+     else snprintf(d->info.name, sizeof d->info.name, "%s", strstr(path, "RDP_MOU") ? "Remote desktop mouse" : "Mouse");
+     dlog();
+     if (dbg) fprintf(stderr, "[GUN] raw input device \"%s\" id %s\n", d->info.name, d->info.id);
++    if (sel < 0 && sel_id[0] && !_stricmp(d->info.id, sel_id)) {
++        sel = ndev; if (dbg) fprintf(stderr, "[GUN] using \"%s\" (plugged in)\n", d->info.name);
++    }
+     return ndev++;
+ }
+ static void SDLCALL hook(void *u, void *hWnd, unsigned int msg, Uint64 wParam, Sint64 lParam)
+@@ -231,7 +270,36 @@ void eng_rawptr_attach(SDL_Window *win)
+     SDL_SetWindowsMessageHook(hook, NULL);
+ }
+ void eng_rawptr_poll(void) {}
+-static int select_path(const char *spec) { (void)spec; return -1; }
++/* a key held, whatever window is in front (--bind's keys: each copy of the game its own player's keys, one window focused) */
++int eng_rawptr_key_down(SDL_Scancode sc)
++{
++    int vk = 0;
++    if (sc >= SDL_SCANCODE_A && sc <= SDL_SCANCODE_Z) vk = 'A' + (sc - SDL_SCANCODE_A);
++    else if (sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_9) vk = '1' + (sc - SDL_SCANCODE_1);
++    else if (sc == SDL_SCANCODE_0) vk = '0';
++    else if (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12) vk = VK_F1 + (sc - SDL_SCANCODE_F1);
++    else if (sc >= SDL_SCANCODE_KP_1 && sc <= SDL_SCANCODE_KP_9) vk = VK_NUMPAD1 + (sc - SDL_SCANCODE_KP_1);
++    else switch (sc) {
++        case SDL_SCANCODE_KP_0: vk = VK_NUMPAD0; break;       case SDL_SCANCODE_SPACE: vk = VK_SPACE; break;
++        case SDL_SCANCODE_RETURN: vk = VK_RETURN; break;      case SDL_SCANCODE_TAB: vk = VK_TAB; break;
++        case SDL_SCANCODE_BACKSPACE: vk = VK_BACK; break;     case SDL_SCANCODE_LSHIFT: vk = VK_LSHIFT; break;
++        case SDL_SCANCODE_RSHIFT: vk = VK_RSHIFT; break;      case SDL_SCANCODE_LCTRL: vk = VK_LCONTROL; break;
++        case SDL_SCANCODE_RCTRL: vk = VK_RCONTROL; break;     case SDL_SCANCODE_LALT: vk = VK_LMENU; break;
++        case SDL_SCANCODE_RALT: vk = VK_RMENU; break;         case SDL_SCANCODE_LEFT: vk = VK_LEFT; break;
++        case SDL_SCANCODE_RIGHT: vk = VK_RIGHT; break;        case SDL_SCANCODE_UP: vk = VK_UP; break;
++        case SDL_SCANCODE_DOWN: vk = VK_DOWN; break;          case SDL_SCANCODE_INSERT: vk = VK_INSERT; break;
++        case SDL_SCANCODE_DELETE: vk = VK_DELETE; break;      case SDL_SCANCODE_HOME: vk = VK_HOME; break;
++        case SDL_SCANCODE_END: vk = VK_END; break;            case SDL_SCANCODE_PAGEUP: vk = VK_PRIOR; break;
++        case SDL_SCANCODE_PAGEDOWN: vk = VK_NEXT; break;
++        default: return -1;                                   /* not in the table: the focused window's keys (SDL) */
++    }
++    return (GetAsyncKeyState(vk) & 0x8000) ? 1 : 0;
++}
++static int select_path(const char *spec)                         /* a device path (\\?\HID#...): the id Windows names it by */
++{
++    for (int i = 0; i < ndev; i++) if (!_stricmp(dev[i].info.id, spec)) return i;
++    return -1;
++}
+ 
+ /* ================================================================ others: nothing ================================================================ */
+ #else
+@@ -240,11 +308,15 @@ void eng_rawptr_attach(SDL_Window *win) { (void)win; }
+ void eng_rawptr_poll(void) {}
+ static int select_path(const char *spec) { (void)spec; return -1; }
+ #endif
++#ifndef _WIN32
++int eng_rawptr_key_down(SDL_Scancode sc) { (void)sc; return -1; }   /* Linux and others: the focused window's keys (SDL) */
++#endif
+ 
+-int eng_rawptr_select(const char *spec)
++int eng_rawptr_select(const char *spec_in)
+ {
+     dlog();
+-    if (!spec || !*spec) { sel = -1; sel_id[0] = 0; return -1; }
++    if (!spec_in || !*spec_in) { sel = -1; sel_id[0] = 0; return -1; }
++    char spec[sizeof sel_id]; snprintf(spec, sizeof spec, "%s", spec_in);   /* a copy: the rescan passes sel_id itself */
+     int i = -1;
+     if (spec[0] == '/' || spec[0] == '\\' || (isalpha((unsigned char)spec[0]) && spec[1] == ':')) i = select_path(spec);
+     else {
+@@ -261,3 +333,36 @@ int eng_rawptr_select(const char *spec)
+     else { snprintf(sel_id, sizeof sel_id, "%s", spec); if (dbg) fprintf(stderr, "[GUN] no device matches \"%s\": the system pointer\n", spec); }   /* kept: it may be plugged in later */
+     return i;
+ }
++
++/* the device list for --list-gun-devices: what can be read, with the N, name and id --gun-device takes */
++int eng_rawptr_describe(char *out, size_t n)
++{
++    size_t k = 0;
++#define PUT(...) do { if (k < n) { const int w = snprintf(out + k, n - k, __VA_ARGS__); if (w > 0) k += (size_t)w; } } while (0)
++    if (!ndev) PUT("No pointing device can be read directly%s%s\n", err[0] ? ": " : ".", err);
++    else PUT("Pointing devices (--gun-device N, a name fragment or the id; --gun-device none = the system pointer):\n");
++    for (int i = 0; i < ndev; i++) {
++        const eng_rawptr_info *in = &dev[i].info;
++#ifdef _WIN32
++        const char *kind = "mouse or gun";             /* Windows tells absolute from relative only once it moves */
++#else
++        const char *kind = in->abs ? "absolute (light gun / touch)" : "relative (mouse)";
++#endif
++        PUT("  %2d  %-34s %s%s\n      id %s\n", i + 1, in->name, kind, in->open ? "" : ", cannot be read", in->id);
++    }
++    if (ndev && err[0]) PUT("(%s)\n", err);
++#undef PUT
++    return ndev;
++}
++void eng_rawptr_print(void)
++{
++    static char txt[8192];
++    eng_rawptr_describe(txt, sizeof txt);
++#ifdef _WIN32
++    /* a -mwindows program has no console of its own: write to the one it was started from, or show a box when double-clicked */
++    if (AttachConsole(ATTACH_PARENT_PROCESS)) { FILE *f = fopen("CONOUT$", "w"); if (f) { fprintf(f, "\n%s", txt); fclose(f); } }
++    else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Gun devices", txt, NULL);
++#else
++    fputs(txt, stdout); fflush(stdout);
++#endif
++}
+diff --git a/tc2/src/eng/eng_rawptr.h b/tc2/src/eng/eng_rawptr.h
+index 7034fd9..36fcf92 100644
+--- a/tc2/src/eng/eng_rawptr.h
++++ b/tc2/src/eng/eng_rawptr.h
+@@ -7,7 +7,7 @@
+  *            of input_event records for tests) is opened as given, its range assumed 0..65535 if the device cannot be asked.
+  *   Windows  Raw Input (WM_INPUT through SDL's message hook, RIDEV_INPUTSINK: the window need not be in front): every HID mouse.
+  *   Others   none (the system pointer only).
+- * The game picks one (Controls > Gun device, `gun_device` in the cfg, $TC2_GUN_DEVICE: "N" = the Nth listed, a name or id fragment,
++ * The game picks one (Controls > Gun device, `gun_device` in the cfg, --gun-device / $TC2_GUN_DEVICE: "N" = the Nth listed, a name or id fragment,
+  * or a path) and reads its position and buttons here instead of SDL's; the host maps the device's space onto the picture
+  * (src/tc2_window.c ss22_host_rawptr: Controls > Gun mapping -- the whole desktop, the window's monitor, or the window).
+  */
+@@ -15,6 +15,7 @@
+ #define ENG_RAWPTR_H
+ #include <stdbool.h>
+ #include <stdint.h>
++#include <stddef.h>
+ #include <SDL2/SDL.h>
+ 
+ typedef struct {
+@@ -39,4 +40,7 @@ void eng_rawptr_poll(void);                          /* once a frame (Linux read
+ bool eng_rawptr_state(float *x, float *y, int *dx, int *dy, uint32_t *buttons, unsigned *events);
+ uint32_t eng_rawptr_buttons(void);                   /* the selected device's buttons now (0 if none) */
+ unsigned eng_rawptr_activity(int i);                 /* events seen from device i since the scan (the menu: which gun is which) */
++int  eng_rawptr_describe(char *out, size_t n);       /* the list as text (--list-gun-devices); returns how many devices */
++int  eng_rawptr_key_down(SDL_Scancode sc);           /* a key held, whatever window is in front: 1 / 0, or -1 = cannot tell here (not Windows) */
++void eng_rawptr_print(void);                         /* that list on stdout (Windows: the console started from, else a message box) */
+ #endif
+diff --git a/tc2/src/eng/ss22_input.c b/tc2/src/eng/ss22_input.c
+index e1ca5ec..ecbf199 100644
+--- a/tc2/src/eng/ss22_input.c
++++ b/tc2/src/eng/ss22_input.c
+@@ -171,10 +171,69 @@ static void binding_set(int a, SDL_Scancode sc)
+     fprintf(stderr, "[INPUT] %s = %s (saved)\n", game->actions[a].label, SDL_GetScancodeName(sc));
+ }
+ 
++/* ---- --bind ACTION=INPUT,... (the command line, $TC2_BIND: one per line), for this run only ----------------------------------------------
++ * An INPUT is a button of this copy's gun / mouse (left, right, middle, side1, side2) or a key (an SDL key name: F, G, Space, Z, F1...).
++ * The action then answers to exactly those (its keys and mouse buttons from the cfg and the defaults are replaced), and each of them is
++ * taken away from every action not given in a --bind (`--bind reload=right` moves the right button off the pedal). Keys named here are
++ * read whatever window is in front (Windows: GetAsyncKeyState, src/eng/eng_rawptr.c eng_rawptr_key_down): two copies on one PC, one
++ * window focused, still each get their own player's keys. Elsewhere (Linux) they need the window in front, as every key does. */
++#define CLI_KEYS 6
++static bool cli_set[MAX_ACTIONS];
++static SDL_Scancode cli_key[MAX_ACTIONS][CLI_KEYS]; static int cli_nkey[MAX_ACTIONS];
++static uint8_t mmask[MAX_ACTIONS];                       /* the mouse buttons each action answers to (the table's, or --bind's) */
++static uint8_t mouse_taken;                              /* buttons a --bind claimed */
++static bool key_taken[SDL_NUM_SCANCODES];                /* keys a --bind claimed */
++static uint8_t mouse_from_name(const char *s)
++{
++    static const struct { const char *n; uint8_t m; } t[] = {
++        { "left", SDL_BUTTON_LMASK }, { "mouse1", SDL_BUTTON_LMASK }, { "right", SDL_BUTTON_RMASK }, { "mouse2", SDL_BUTTON_RMASK },
++        { "middle", SDL_BUTTON_MMASK }, { "mouse3", SDL_BUTTON_MMASK }, { "side1", SDL_BUTTON_X1MASK }, { "mouse4", SDL_BUTTON_X1MASK },
++        { "back", SDL_BUTTON_X1MASK }, { "side2", SDL_BUTTON_X2MASK }, { "mouse5", SDL_BUTTON_X2MASK }, { "forward", SDL_BUTTON_X2MASK } };
++    for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!SDL_strcasecmp(s, t[i].n)) return t[i].m;
++    return 0;
++}
++static void cli_binds_load(void)
++{
++    for (int a = 0; a < game->n && a < MAX_ACTIONS; a++) { mmask[a] = game->actions[a].mouse; cli_set[a] = false; cli_nkey[a] = 0; }
++    mouse_taken = 0; memset(key_taken, 0, sizeof key_taken);
++    const char *e = getenv("TC2_BIND"); if (!e || !*e) return;
++    while (*e) {
++        const char *nl = strchr(e, '\n'), *end = nl ? nl : e + strlen(e);
++        char line[160]; size_t len = (size_t)(end - e) < sizeof line - 1 ? (size_t)(end - e) : sizeof line - 1;
++        memcpy(line, e, len); line[len] = 0; e = nl ? nl + 1 : end;
++        char *eq = strchr(line, '='); if (!eq) { fprintf(stderr, "[INPUT] --bind \"%s\": use ACTION=INPUT,INPUT\n", line); continue; }
++        *eq = 0;
++        int a = -1; for (int i = 0; i < game->n; i++) if (!SDL_strcasecmp(line, game->actions[i].key)) a = i;
++        if (a < 0 || a >= MAX_ACTIONS) {
++            char names[160] = ""; for (int i = 0; i < game->n; i++) { strncat(names, " ", sizeof names - strlen(names) - 1); strncat(names, game->actions[i].key, sizeof names - strlen(names) - 1); }
++            fprintf(stderr, "[INPUT] --bind: no action \"%s\" (there are:%s)\n", line, names); continue;
++        }
++        if (!cli_set[a]) { cli_set[a] = true; mmask[a] = 0; cli_nkey[a] = 0; }   /* the first --bind of an action replaces; more add */
++        for (char *tok = strtok(eq + 1, ","); tok; tok = strtok(NULL, ",")) {
++            while (*tok == ' ') tok++;
++            char *t = tok + strlen(tok); while (t > tok && t[-1] == ' ') *--t = 0;
++            if (!*tok) continue;
++            const uint8_t m = mouse_from_name(tok);
++            if (m) { mmask[a] |= m; mouse_taken |= m; continue; }
++            const SDL_Scancode sc = SDL_GetScancodeFromName(tok);
++            if (sc == SDL_SCANCODE_UNKNOWN) { fprintf(stderr, "[INPUT] --bind %s: \"%s\" is not a key or a button (left, right, middle, side1, side2)\n", line, tok); continue; }
++            if (cli_nkey[a] < CLI_KEYS) cli_key[a][cli_nkey[a]++] = sc;
++            key_taken[sc] = true;
++        }
++        fprintf(stderr, "[INPUT] %s: this run, from the command line\n", game->actions[a].label);
++    }
++    for (int a = 0; a < game->n && a < MAX_ACTIONS; a++) if (!cli_set[a]) mmask[a] &= (uint8_t)~mouse_taken;   /* claimed buttons leave the others */
++}
++static bool cli_key_down(const uint8_t *k, SDL_Scancode sc)
++{
++    const int g = eng_rawptr_key_down(sc);                   /* any window in front (Windows); -1 = cannot tell here */
++    return g >= 0 ? g != 0 : k[sc] != 0;
++}
+ static bool key_held(const uint8_t *k, int a)
+ {
++    if (a < MAX_ACTIONS && cli_set[a]) { for (int i = 0; i < cli_nkey[a]; i++) if (cli_key_down(k, cli_key[a][i])) return true; return false; }
+     const SDL_Scancode alt = game->actions[a].alt;
+-    return k[bound[a]] || (alt != SDL_SCANCODE_UNKNOWN && k[alt]);
++    return (bound[a] != SDL_SCANCODE_UNKNOWN && !key_taken[bound[a]] && k[bound[a]]) || (alt != SDL_SCANCODE_UNKNOWN && !key_taken[alt] && k[alt]);
+ }
+ 
+ /* ---- the wheel motor (force feedback) -------------------------------------
+@@ -615,6 +674,7 @@ void ss22_input_init(const ss22_input_game *g)
+ {
+     game = g;
+     bindings_load();
++    cli_binds_load();                                    /* --bind ACTION=INPUT,... for this run (after the cfg's keys: it overrides them) */
+     raw_bindings_load();
+     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
+@@ -650,7 +710,9 @@ void ss22_input_init(const ss22_input_game *g)
+         ss22_gl_set_gun_flash(gun_flash_on);
+         eng_rawptr_scan();                                   /* the gun on its own device (Controls > Gun device) */
+         { const char *gd = getenv("TC2_GUN_DEVICE"), *cf = eng_cfg_get("gun_device");
+-          if (gd && *gd) { if (eng_rawptr_select(gd) >= 0 && !cf) eng_cfg_set("gun_device", eng_rawptr_selected_id()); }
++          const int once = getenv("TC2_GUN_ONCE") != NULL;       /* --gun-device: this run only, the cfg's choice is not touched */
++          if (gd && (!SDL_strcasecmp(gd, "none") || !SDL_strcasecmp(gd, "system"))) { eng_rawptr_select(""); fprintf(stderr, "[INPUT] gun device: the system pointer (command line)\n"); gd = cf = NULL; }
++          else if (gd && *gd) { if (eng_rawptr_select(gd) >= 0 && !cf && !once) eng_cfg_set("gun_device", eng_rawptr_selected_id()); }
+           else if (cf && *cf) eng_rawptr_select(cf);
+           if (eng_rawptr_selected() >= 0) fprintf(stderr, "[INPUT] gun device: %s (%s)\n", eng_rawptr_at(eng_rawptr_selected())->name, eng_rawptr_selected_id());
+           else if ((gd && *gd) || (cf && *cf)) fprintf(stderr, "[INPUT] gun device \"%s\" not found: the system pointer\n", gd && *gd ? gd : cf); }
+@@ -840,7 +902,7 @@ static void aim_update(const uint8_t *k)
+         aim_on = have && inside;                        /* the pointer left the picture: the gun is off-screen (a reload shot) */
+         if (have) { aim_x = clamp01(0.5f + (px - 0.5f) * mouse_speed / 100.0f); aim_y = clamp01(0.5f + (py - 0.5f) * mouse_speed / 100.0f); }
+     } else if (aim_src == 0) aim_on = false;
+-    if ((mb_now & SDL_BUTTON_X1MASK) || k[SDL_SCANCODE_R]) aim_on = false;     /* an "aim off-screen" button / key (a reload without moving the gun) */
++    if ((mb_now & SDL_BUTTON_X1MASK & ~mouse_taken) || (k[SDL_SCANCODE_R] && !key_taken[SDL_SCANCODE_R])) aim_on = false;   /* an "aim off-screen" button / key (a --bind may have claimed them) */
+     g_ss22_gun_off = !aim_on;
+     g_ss22_gun_x = (uint16_t)(TC2_GUN_X0 + aim_x * TC2_GUN_XW);   /* TIME CRISIS 2's port ranges (src/eng/ss22_board.h; TC1's were 68+626 / 43+241) */
+     g_ss22_gun_y = (uint16_t)(TC2_GUN_Y0 + aim_y * TC2_GUN_YH);
+@@ -859,9 +921,12 @@ void ss22_input_update(void)
+     const uint32_t mb = !game->light_gun ? 0 : eng_rawptr_selected() >= 0 ? eng_rawptr_buttons() : SDL_GetMouseState(NULL, NULL);
+     if (game->light_gun) aim_update(k);
+ 
++    uint16_t cover = 0;                                  /* bits a COVER action releases this frame (Reload: the pedal let go) */
+     for (int a = 0; a < game->n; a++) {
+         const ss22_action *ac = &game->actions[a];
+-        const bool held = key_held(k, a) || raw_button_held(a) || (ac->mouse && (mb & ac->mouse));
++        const uint8_t mm = a < MAX_ACTIONS ? mmask[a] : ac->mouse;
++        const bool held = key_held(k, a) || raw_button_held(a) || (mm && (mb & mm));
++        if (ac->axis == SS22_AX_COVER) { if (held) cover |= ac->bit; continue; }
+         if (ac->bit && ac->bit == game->test_bit) {
+             if (held && !test_prev[a]) { test_latch = !test_latch; fprintf(stderr, "[INPUT] test switch %s\n", test_latch ? "ON" : "OFF"); }
+             test_prev[a] = held;
+@@ -973,6 +1038,7 @@ void ss22_input_update(void)
+     for (int i = 0; i < 2; i++) if ((int)pedal[i] > game->pedal_max[i]) pedal[i] = (unsigned)game->pedal_max[i];
+     /* The press that closed the menu (a click on Service / Test mode, pad A or B) must not reach the game as a shot or a pedal: after the
+      * menu, every button still held is masked until it is released. */
++    p &= (uint16_t)~cover;                                   /* Reload held: take cover (the pedal let go), whatever else holds it */
+     if (swallow_arm) { swallow = p; swallow_arm = false; }
+     swallow &= p; p &= (uint16_t)~swallow;
+     if (game->test_bit && test_latch) p |= game->test_bit;
+diff --git a/tc2/src/eng/ss22_input.h b/tc2/src/eng/ss22_input.h
+index 46a46ab..bba71b8 100644
+--- a/tc2/src/eng/ss22_input.h
++++ b/tc2/src/eng/ss22_input.h
+@@ -11,7 +11,8 @@
+ #include <SDL2/SDL.h>
+ #include "eng_ui.h"
+ 
+-enum { SS22_AX_NONE = 0, SS22_AX_WHEEL_LEFT, SS22_AX_WHEEL_RIGHT, SS22_AX_PEDAL1, SS22_AX_PEDAL2 };
++enum { SS22_AX_NONE = 0, SS22_AX_WHEEL_LEFT, SS22_AX_WHEEL_RIGHT, SS22_AX_PEDAL1, SS22_AX_PEDAL2,
++       SS22_AX_COVER };                      /* COVER: while held, the action's `bit` is RELEASED (a light gun's "take cover / reload": the pedal let go) */
+ #define SS22_PAD(b) (1u << (b))              /* an SDL_CONTROLLER_BUTTON_* in an action's pad mask */
+ 
+ typedef struct {
+diff --git a/tc2/src/tc2_input.c b/tc2/src/tc2_input.c
+index 3399def..c20ca1f 100644
+--- a/tc2/src/tc2_input.c
++++ b/tc2/src/tc2_input.c
+@@ -34,6 +34,10 @@ static const ss22_action actions[] = {
+     { "Insert coin",   "coin",    SDL_SCANCODE_5,     SDL_SCANCODE_6,       IN_COIN,      0, SS22_PAD(SDL_CONTROLLER_BUTTON_BACK) },
+     { "Gun trigger",   "trigger", SDL_SCANCODE_SPACE, SDL_SCANCODE_RETURN,  IN_TRIGGER,   0, SS22_PAD(SDL_CONTROLLER_BUTTON_A) | SS22_PAD(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), SDL_BUTTON_LMASK },
+     { "Foot pedal",    "pedal",   SDL_SCANCODE_Z,     SDL_SCANCODE_X,       IN_PEDAL,     0, SS22_PAD(SDL_CONTROLLER_BUTTON_B) | SS22_PAD(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), SDL_BUTTON_RMASK | SDL_BUTTON_MMASK },
++    /* RELOAD = TAKE COVER while held: the pedal is let go, whatever holds it -- the game reloads only in cover (measured: an empty gun
++     * pointed off-screen, with or without a shot, stays empty; the pedal let go for 40 frames refills it). Unbound by default: the
++     * Controls page or --bind reload=right,f gives it a key or a gun button */
++    { "Reload (take cover)", "reload", SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN, IN_PEDAL, SS22_AX_COVER, 0, 0 },
+     { "Service",       "service", SDL_SCANCODE_9,     SDL_SCANCODE_UNKNOWN, IN_SERVICE,   0, 0 },
+     { "Test",          "test",    SDL_SCANCODE_F2,    SDL_SCANCODE_UNKNOWN, IN_TEST,      0, 0 },
+     { "Operator up",   "op_up",   SDL_SCANCODE_PAGEUP,   SDL_SCANCODE_UNKNOWN, IN_USR_UP,    0, 0 },
+diff --git a/tc2/src/tc2_link.c b/tc2/src/tc2_link.c
+index b238bcc..fa7b9c4 100644
+--- a/tc2/src/tc2_link.c
++++ b/tc2/src/tc2_link.c
+@@ -221,12 +221,16 @@ static long lag_sum, lag_n; static int lag_max;               /* [LINK]: how man
+  * LEFT cabinet starts its game first and the right joins once that game is under way (25 s later: both play linked through the stage); when the
+  * right starts first, or joins within ~6 s of the left, the right cabinet ends up showing its partner as "COM" and its kills stop counting
+  * (the score freezes, the enemies stand). So the right cabinet's trigger and pedal are held, until it is in a game, while the left has not been
+- * in its game for $TC2_JOIN_WAIT frames (default 1500 = 25 s). The COIN too: what decides it is when the right cabinet is CREDITED (credited
++ * in its game for $TC2_JOIN_WAIT frames (upstream's default 1500 = 25 s; here 0 = no hold unless asked for, join_wait below). The COIN too: what decides it is when the right cabinet is CREDITED (credited
+  * 1.8 s into the left's game: broken; 20 s in: linked) -- coins put in while held are counted and paid in once the hold ends. Each payload's trailer carries the byte its sender sees, which tells the
+  * partner its OWN state. A partner on an older build sends no trailer: then nothing is held, as before. */
+ static int self_st = -1;                       /* our state as the partner sees it (its trailer); -1 = unknown */
+ static uint32_t p_since, p_since_ms; static int p_prev = -1;   /* the frame (and wall-clock ms) the partner's state last changed */
+ #include <SDL.h>
++/* the hold above, in frames: $TC2_JOIN_WAIT (--join-wait). Default 0 = NO hold: the right cabinet coins in and starts whenever its player
++ * likes (asked for: a player 2 who cannot join for 25 s reads as a hang). Upstream's 1500 (25 s) is --join-wait 25 for a link that
++ * shows the partner as COM. */
++static long join_wait(void) { static long w = -1; if (w < 0) { const char *e = getenv("TC2_JOIN_WAIT"); w = e ? atol(e) : 0; if (w < 0) w = 0; } return w; }
+ static void hint(const char *t, int frames) { void eng_ui_set_hint(const char *, int); eng_ui_set_hint(t, frames); }
+ 
+ static void session_begin(int slot, int players)
+@@ -239,7 +243,8 @@ static void session_begin(int slot, int players)
+     tc2_link_arm(1);
+     fprintf(stderr, "[TC2] online: cabinet %s (slot %d of %d) -- the link is up\n", slot ? "Right/Blue" : "Left/Red", slot, players);
+     { void eng_ui_set_open(bool); eng_ui_set_open(false); }   /* out of the lobby and into the game: a menu left open would hide it (it no longer holds it) */
+-    hint(slot ? "Linked: you are the RIGHT / BLUE cabinet -- wait for the left player to start" : "Linked: you are the LEFT / RED cabinet -- coin in and start first", 400);
++    if (join_wait()) hint(slot ? "Linked: you are the RIGHT / BLUE cabinet -- wait for the left player to start" : "Linked: you are the LEFT / RED cabinet -- coin in and start first", 400);
++    else hint(slot ? "Linked: you are the RIGHT / BLUE cabinet -- coin in and start" : "Linked: you are the LEFT / RED cabinet -- coin in and start", 400);
+ }
+ static void session_end(void)
+ {
+@@ -355,6 +360,7 @@ static bool local2p_start(char *msg, size_t n)
+     char twop[32], nm[48]; snprintf(twop, sizeof twop, "2:%d", disp); snprintf(nm, sizeof nm, "%.13s 2", eng_net_name());
+     envset("TC2_INSTANCE", "2"); envset("TC2_2P", twop); envset("TC2_NET_DISCOVER", "1"); envset("TC2_NET_AUTOSTART", "2"); envset("TC2_NET_NAME", nm);
+     envset("TC2_GUN_DEVICE", gun[0] ? gun : NULL); envset("TC2_LOCAL2P", NULL); envset("TC2_NET_HOST", NULL); envset("TC2_NET_SERVER", NULL);
++    envset("TC2_GUN_ONCE", NULL); envset("TC2_BIND", NULL);             /* our --gun-device / --bind were for us: the second copy keeps its own */
+     char why[160] = ""; const bool ok = spawn_self(why, sizeof why);
+     envset("TC2_INSTANCE", NULL); envset("TC2_2P", NULL); envset("TC2_NET_DISCOVER", NULL); envset("TC2_NET_AUTOSTART", NULL); envset("TC2_NET_NAME", NULL); envset("TC2_GUN_DEVICE", NULL);
+     if (!ok) { snprintf(msg, n, "Could not start a second copy: %s", why); eng_net_set_autostart(0); return false; }
+@@ -407,7 +413,7 @@ void tc2_link_frame(void)
+       if (at > 0 && rr_frame >= (uint32_t)at) { at = -1; char m[200]; int tc2_window_active(void); if (tc2_window_active()) { local2p_start(m, sizeof m); fprintf(stderr, "[TC2] %s\n", m); } } }
+     eng_net_poll();
+     {                                                   /* the agreed start (above): who may start now */
+-        static long wait = -1; if (wait < 0) { const char *e = getenv("TC2_JOIN_WAIT"); wait = e ? atol(e) : 1500; }
++        const long wait = join_wait();
+         const int pst = tc2_ram[0x2F3502];
+         if (pst != p_prev) { p_prev = pst; p_since = rr_frame; p_since_ms = SDL_GetTicks(); }
+         /* the wait counts in frames OR wall-clock time, whichever ends first: over a slow link stall-and-wait runs both games below 60
+@@ -415,8 +421,21 @@ void tc2_link_frame(void)
+          * a dead gun for the right player -- reported as "P2 no inputs" */
+         const uint32_t left_ms = (uint32_t)(wait * 1000 / 60), in_ms = SDL_GetTicks() - p_since_ms;
+         const int left_done = pst == 4 && (rr_frame - p_since >= (uint32_t)wait || in_ms >= left_ms);
+-        int h = 0;                                      /* the right cabinet joins the left: never first, and not until the left's game is under way */
+-        if (in_session && eng_net_slot() == 1 && self_st >= 0 && self_st != 4 && !left_done) h = 1;
++        int h = 0;
++        if (wait > 0) {                                 /* --join-wait: upstream's hold -- the right joins only once the left's game has run that long */
++            if (in_session && eng_net_slot() == 1 && self_st >= 0 && self_st != 4 && !left_done) h = 1;
++        } else if (in_session && self_st >= 0) {
++            /* JOIN AT ONCE, BUT NEVER CREDITED WHILE THE PARTNER CHOOSES (measured, two linked copies, 2026-12-14). The payload flag at
++             * 0x802F3913 says how a cabinet is playing: 0x80 it started the game, 0x40 it joined its partner's, 0x00 neither (not linked:
++             * the right player's score stays 0). Either cabinet may start first, and the other may join any time after that game is under
++             * way (0.5 s after was tested): linked. Both on "SELECT GAME MODE" at once is the trouble -- both are offered LINK PLAY and the
++             * game's start-together handshake, over this link's few frames of latency, mostly leaves the right at 0x00. So a cabinet that
++             * is NOT credited yet keeps its coins (paid in afterwards) and trigger while its partner is on the mode screen (state 2). One
++             * already credited is never held: holding its choice makes the partner wait for it until the 15 s timer, and still unlinked.
++             * Still open: two cabinets credited within the link's latency (~0.1 s) of each other race as before. */
++            static int free_all = -1; if (free_all < 0) free_all = getenv("TC2_JOIN_FREE") != NULL;   /* tests: no hold at all */
++            h = !free_all && pst == 2 && self_st != 2 && self_st != 4;
++        }
+         { extern uint16_t tc2_inputs; static int prev_coin;   /* coins while held: counted, then paid in 4 frames on / 36 off each. Runs outside a
+                                                                * session too, so a pulse under way when the link drops ends, and held coins are paid */
+           const int c = tc2_inputs & 0x0001;
+@@ -428,10 +447,10 @@ void tc2_link_frame(void)
+         if (h != holding) {
+             holding = h;
+             if (dbg) fprintf(stderr, "[LINKST] f%u start %s (us %d, partner %d)\n", rr_frame, h ? "HELD" : "free", self_st, pst);
+-            if (in_session && (h || self_st != 4)) hint(h ? (pst == 4 ? "The left player's game is starting -- you can join in a moment" : "Linked: the LEFT player starts first, then you join")
+-                   : "Linked: press the trigger to join your partner", h ? 600 : 300);
++            if (in_session && (h || self_st != 4)) hint(h ? (pst == 2 ? "Your partner is choosing a game mode -- you can join in a moment" : pst == 4 ? "The left player's game is starting -- you can join in a moment" : "Linked: the LEFT player starts first, then you join")
++                   : "Linked: coin in and press the trigger to play with your partner", h ? 600 : 300);
+         }
+-        if (h && pst == 4 && rr_frame % 60 == 0) {      /* held while the left's game starts: say how long */
++        if (h && wait > 0 && pst == 4 && rr_frame % 60 == 0) {      /* held while the left's game starts: say how long */
+             char t[96]; const uint32_t r = in_ms < left_ms ? (left_ms - in_ms + 999) / 1000 : 0;
+             snprintf(t, sizeof t, "The left player's game is starting -- you can join in %u s", (unsigned)r); hint(t, 90);
+         }
+diff --git a/tc2/src/tc2_main.c b/tc2/src/tc2_main.c
+index 2c0fbf0..440e152 100644
+--- a/tc2/src/tc2_main.c
++++ b/tc2/src/tc2_main.c
+@@ -311,7 +311,27 @@ const char *tc2_instance(void)
+  *   --name NAME            the player's name online
+  *   --instance N           a second (third...) copy on this computer: its own cfg, backup RAM and log (tc2_N.cfg)
+  *   --pos X,Y[,SCALE]      the window at X,Y on the desktop (and its size), e.g. two copies side by side
+- * They map onto the $TC2_NET_* / $TC2_INSTANCE / $TC2_WINDOW variables the runtime already reads. */
++ *   --gun-device SPEC      aim with this device, read directly (Linux evdev, Windows Raw Input) instead of the system pointer, for
++ *                          this run only: N (as --list-gun-devices numbers them), a name fragment, the id, a path
++ *                          (/dev/input/event7), or "none" for the system pointer
++ *   --gun-map MAP          what the device's full range covers: desktop (default), monitor (the window's), window
++ *   --list-gun-devices     print the devices --gun-device can take, and quit
++ *   --bind ACTION=INPUTS   for this run: what presses an action (trigger, pedal, reload, coin, ...): this copy's gun / mouse buttons
++ *                          (left, right, middle, side1, side2) and keys (F, G, Space...), comma-separated; repeat for more actions.
++ *                          e.g. --bind reload=right,f --bind pedal=middle (src/eng/ss22_input.c cli_binds_load)
++ *   --join-wait SECONDS    link play, the RIGHT (P2) cabinet: hold its coin / trigger / pedal until the left's game has run this long
++ *                          (default 0 = join at once; 25 = upstream's hold, if the partner shows as COM -- src/tc2_link.c "the agreed start")
++ * They map onto the $TC2_NET_* / $TC2_INSTANCE / $TC2_WINDOW / $TC2_GUN_* variables the runtime already reads. */
++#include "eng/eng_rawptr.h"
++static void list_gun_devices(void) { eng_rawptr_scan(); eng_rawptr_print(); exit(0); }
++static int gun_map_arg(const char *v)                            /* --gun-map: a name or 0..2 (ss22_input.c gun_map) */
++{
++    static const char *names[3] = { "desktop", "monitor", "window" };
++    for (int k = 0; k < 3; k++) if (!strcmp(v, names[k])) return k;
++    if (v[0] >= '0' && v[0] <= '2' && !v[1]) return v[0] - '0';
++    fprintf(stderr, "[TC2] --gun-map \"%s\": use desktop, monitor or window\n", v);
++    return -1;
++}
+ static void cli_args(int *argc, char **argv)
+ {
+     eng_args_strip(argc, argv);
+@@ -324,6 +344,24 @@ static void cli_args(int *argc, char **argv)
+         else if (!strcmp(a, "--name") && v) { eng_args_setenv("TC2_NET_NAME", v); i++; }
+         else if (!strcmp(a, "--instance") && v) { eng_args_setenv("TC2_INSTANCE", v); i++; }
+         else if (!strcmp(a, "--pos") && v) { eng_args_setenv("TC2_WINDOW", v); i++; }
++        else if ((!strcmp(a, "--gun-device") && v) || !strncmp(a, "--gun-device=", 13)) {
++            const char *d = a[12] == '=' ? a + 13 : argv[++i];
++            eng_args_setenv("TC2_GUN_DEVICE", d); eng_args_setenv("TC2_GUN_ONCE", "1");   /* this run only: the cfg's choice stays */
++        }
++        else if ((!strcmp(a, "--gun-map") && v) || !strncmp(a, "--gun-map=", 10)) {
++            const int m = gun_map_arg(a[9] == '=' ? a + 10 : argv[++i]);
++            if (m >= 0) { char b[2] = { (char)('0' + m), 0 }; eng_args_setenv("TC2_GUN_MAP", b); }
++        }
++        else if (!strcmp(a, "--list-gun-devices")) list_gun_devices();
++        else if ((!strcmp(a, "--bind") && v) || !strncmp(a, "--bind=", 7)) {      /* one per line in $TC2_BIND */
++            static char acc[1024]; const char *b = a[6] == '=' ? a + 7 : argv[++i];
++            const char *old = getenv("TC2_BIND");
++            snprintf(acc, sizeof acc, "%s%s%s", old && *old ? old : "", old && *old ? "\n" : "", b); eng_args_setenv("TC2_BIND", acc);
++        }
++        else if ((!strcmp(a, "--join-wait") && v) || !strncmp(a, "--join-wait=", 12)) {
++            const double sec = atof(a[11] == '=' ? a + 12 : argv[++i]);
++            char b[16]; snprintf(b, sizeof b, "%ld", (long)(sec < 0 ? 0 : sec * 60.0 + 0.5)); eng_args_setenv("TC2_JOIN_WAIT", b);   /* frames */
++        }
+         else argv[o++] = argv[i];
+     }
+     argv[o] = NULL; *argc = o;
