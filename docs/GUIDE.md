@@ -6,10 +6,10 @@ right/blue one (Keith).
 
 ## 1. Build or install
 
-Build the game with this patch applied (see the [README](../README.md#applying-the-patch)). On Windows, the build is a folder
-with `TimeCrisis2.exe` and an empty `roms` folder:
+Build the game with this patch applied: [BUILD.md](BUILD.md) does it in one step and puts a ready-to-play
+`TimeCrisis2-2player` folder (with your ROMs already in its `roms` folder) on your Desktop. If you built it by hand:
 
-1. Put your `timecrs2.zip` and `namco_tssio.zip` into `roms`.
+1. Put your `timecrs2.zip` and `namco_tssio.zip` into the build's `roms` folder.
 2. Run `TimeCrisis2.exe` once. It unpacks the ROMs on first start.
 
 ## 2. Find each gun's id (once)

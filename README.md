@@ -25,7 +25,9 @@ All command-line settings last for that run only; the game's saved settings are 
 
 ## Quick start (two players, two guns, Windows)
 
-1. Build the game with the patch (below), or apply the patch to your own build.
+1. **Build the game: [docs/BUILD.md](docs/BUILD.md).** No experience needed: install Ubuntu with one command
+   (`wsl --install -d Ubuntu`), put `timecrs2.zip` and `namco_tssio.zip` in Downloads, paste one line. A ready-to-play
+   folder appears on your Desktop.
 2. Find each gun's id once: [docs/GUIDE.md](docs/GUIDE.md), step 2.
 3. Edit [examples/2player.bat](examples/2player.bat) with your two ids and double-click it:
 
@@ -56,6 +58,7 @@ The Windows build ends up in `tc2/windows-release/`: put your two ZIPs in its `r
 
 ## Documentation
 
+- [docs/BUILD.md](docs/BUILD.md): building the game, step by step (Windows and Linux), with one-line scripts in [scripts/](scripts/)
 - [docs/GUIDE.md](docs/GUIDE.md): step by step, two players with two guns on one PC
 - [docs/OPTIONS.md](docs/OPTIONS.md): every option this patch adds
 - [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): what the patch changes in the code, and why
